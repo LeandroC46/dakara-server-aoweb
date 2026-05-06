@@ -224,6 +224,8 @@ void ConnectNewUser(int UserIndex, const std::string& Name, const std::string& P
 
 	if (!AsciiValidos(Name) || vb6::LenB(Name) == 0) {
 		WriteErrorMsg(UserIndex, "Nombre inválido.");
+		FlushBuffer(UserIndex);
+		CerrarUserIndex(UserIndex);
 		return;
 	}
 
@@ -231,6 +233,7 @@ void ConnectNewUser(int UserIndex, const std::string& Name, const std::string& P
 		std::string cad = vb6::LCase(vb6::Trim(UserEmail));
 		if (RegistroEmailsHabilitados.find(cad) == RegistroEmailsHabilitados.end()) {
 			WriteErrorMsg(UserIndex, "Servidor en Beta cerrada, registro de personajes deshabilitado. Ingrese al sitio web www.dakara.com.ar para detalles.");
+			FlushBuffer(UserIndex);
 			CerrarUserIndex(UserIndex);
 			return ;
 		}
@@ -251,12 +254,16 @@ void ConnectNewUser(int UserIndex, const std::string& Name, const std::string& P
 	/* '¿Existe el personaje? */
 	if (FileExist(GetCharPath(Name), 0) == true) {
 		WriteErrorMsg(UserIndex, "Ya existe el personaje.");
+		FlushBuffer(UserIndex);
+		CerrarUserIndex(UserIndex);
 		return;
 	}
 
 	/* 'Tiró los dados antes de llegar acá?? */
 	if (UserList[UserIndex].Stats.UserAtributos[eAtributos_Fuerza] == 0) {
 		WriteErrorMsg(UserIndex, "Debe tirar los dados antes de poder crear un personaje.");
+		FlushBuffer(UserIndex);
+		CerrarUserIndex(UserIndex);
 		return;
 	}
 
@@ -266,6 +273,8 @@ void ConnectNewUser(int UserIndex, const std::string& Name, const std::string& P
 						+ UserList[UserIndex].ip);
 
 		WriteErrorMsg(UserIndex, "Cabeza inválida, elija una cabeza seleccionable.");
+		FlushBuffer(UserIndex);
+		CerrarUserIndex(UserIndex);
 		return;
 	}
 
