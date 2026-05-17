@@ -779,6 +779,8 @@ bool MoveToLegalPos(int Map, int X, int Y, bool PuedeAgua, bool PuedeTierra) {
 	if ((Map <= 0 || Map > NumMaps)
 			|| (X < MinXBorder || X > MaxXBorder || Y < MinYBorder || Y > MaxYBorder)) {
 		retval = false;
+		/* [DEBUG] instrumentación temporal — branch debug/log-move-reject-temporal */
+		std::cerr << "[MOVE_REJECT] map=" << Map << " X=" << X << " Y=" << Y << " reason=OUT_OF_BOUNDS" << std::endl;
 	} else {
 		UserIndex = MapData[Map][X][Y].UserIndex;
 
@@ -802,6 +804,18 @@ bool MoveToLegalPos(int Map, int X, int Y, bool PuedeAgua, bool PuedeTierra) {
 		} else {
 			retval = false;
 		}
+		/* [DEBUG] instrumentación temporal — branch debug/log-move-reject-temporal */
+		std::cerr << "[MOVE_" << (retval ? "ACCEPT" : "REJECT") << "] map=" << Map
+		          << " X=" << X << " Y=" << Y
+		          << " blocked=" << MapData[Map][X][Y].Blocked
+		          << " userOcc=" << UserIndex
+		          << " isDeadChar=" << IsDeadChar
+		          << " isAdminInvi=" << IsAdminInvisible
+		          << " npcOcc=" << MapData[Map][X][Y].NpcIndex
+		          << " agua=" << HayAgua(Map, X, Y)
+		          << " puedeAgua=" << PuedeAgua
+		          << " puedeTierra=" << PuedeTierra
+		          << std::endl;
 	}
 
 	return retval;
