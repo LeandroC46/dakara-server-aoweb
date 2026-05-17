@@ -610,8 +610,16 @@ void DakaraClientPacketHandler::handleWalk(Walk* p) { (void)p;
 
 	heading = static_cast<eHeading>(p->Heading);
 
-	/* 'Prevent SpeedHack */
-	if (UserList[UserIndex].flags.TimesWalk >= 30) {
+	/* 'Prevent SpeedHack
+	 *
+	 * TODO: el cliente ao-web-client manda Walks en ráfaga ocasionalmente
+	 *       (>30 walks en <5800ms), disparando este anti-cheat. Hasta investigar
+	 *       y arreglar la causa raíz en el cliente, gateamos por EnTesting.
+	 *       Cuando se arregle el cliente: quitar el !EnTesting && y reactivar
+	 *       el anti-cheat en todos los modos.
+	 *       Ver docs/troubleshooting.md seccion 7 (Bug del walk) en aoweb-project.
+	 */
+	if (!EnTesting && UserList[UserIndex].flags.TimesWalk >= 30) {
 		TempTick = vb6::GetTickCount();
 		dummy = getInterval(TempTick, UserList[UserIndex].flags.StartWalk);
 
