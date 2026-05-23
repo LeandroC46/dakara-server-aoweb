@@ -29,3 +29,13 @@
 **Próximos pasos**:
 - Instrumentar `PasarSegundo` con DBG para entender por qué el countdown no completa.
 - Atacar root cause en branch separado `fix/pk-countdown-completion`.
+
+## RESOLVED: 2026-05-23
+
+Fixed in commit `3b068db` (`fix(server): preserve LastUser past slots in cleanup countdown`).
+
+**Root cause**: `CloseSocket` (TCP.cpp:579-584) shrunk `LastUser` past slots in the cleanup chain because the while loop only checked `sockctx` (via `UserIndexSocketValido`), not `UserLogged`. Slots in cleanup have `sockctx=nullptr` (set by `DakaraBeginCloseSocket`) but `UserLogged=true` (cleared only by `CloseUser` at the end of the countdown). The docker-compose healthcheck performs TCP probes every 5s that close immediately; each probe runs the shrink loop, so when the probe slot=2 closed with slot=1 in cleanup (sockctx=null), `LastUser` collapsed from 2 to 0, hiding slot=1 from `PasarSegundo`. The countdown never decremented.
+
+**Fix**: extended the shrink guard to require `!UserLogged` in addition to `!UserIndexSocketValido`. Slots in cleanup (UserLogged=true) remain visible to the timer until `CloseUser` clears them. Ordering of the predicate places `LastUser>0` first to short-circuit before indexing `UserList[0]`, which would throw `out_of_range` from the vb6::array 1-indexed bounds.
+
+**Validated**: tested in Ulla (Pk=1) and Arena via tab close. After 10s countdown the slot releases, `LOGGED=0` is written, and a different char from the same IP can log in without takeover. During the countdown window the informative message correctly tells the user to log in as the still-active char.
