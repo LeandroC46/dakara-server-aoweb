@@ -634,19 +634,21 @@ int NameIndex(std::string Name) {
 	return retval;
 }
 
-bool CheckForSameIP(int UserIndex, std::string UserIP) {
+bool CheckForSameIP(int UserIndex, std::string UserIP, int& OtherUserIndex) {
 	bool retval;
 	/* '*************************************************** */
 	/* 'Author: Unknown */
 	/* 'Last Modification: - */
-	/* ' */
+	/* 'Param OtherUserIndex (out): slot del user con la misma IP (-1 si no hay). */
 	/* '*************************************************** */
 
 	int LoopC;
+	OtherUserIndex = -1;
 
 	for (LoopC = (1); LoopC <= (MaxUsers); LoopC++) {
 		if (UserList[LoopC].flags.UserLogged == true) {
 			if (UserList[LoopC].ip == UserIP && UserIndex != LoopC) {
+				OtherUserIndex = LoopC;
 				retval = true;
 				return retval;
 			}

@@ -578,7 +578,19 @@ void CloseSocket(int UserIndex) {
 
 	if (UserIndex == LastUser) {
 		LastUser--;
-		while (!UserIndexSocketValido(LastUser) && (LastUser >0)) {
+		// Un slot "vacío" para el tracking de LastUser tiene que no tener
+		// socket Y no tener UserLogged. Si tiene UserLogged=true está en la
+		// cleanup chain (Saliendo=true, esperando countdown de PasarSegundo),
+		// y necesita seguir visible dentro de [1..LastUser] para que el
+		// countdown decremente y eventualmente CloseUser escriba LOGGED=0.
+		// Sin este guard, los healthchecks TCP (slots transitorios con
+		// UserLogged=false) retrocedían LastUser past slots en cleanup,
+		// dejando ghosts indefinidos en mapas Pk=1 (donde Salir=10 y el
+		// countdown lleva ~10s, ventana suficiente para que el healthcheck
+		// destruya LastUser).
+		while (LastUser > 0
+				&& !UserIndexSocketValido(LastUser)
+				&& !UserList[LastUser].flags.UserLogged) {
 			LastUser = LastUser - 1;
 		}
 	}
@@ -761,16 +773,6 @@ bool ConnectUser(int UserIndex, const std::string & Name, const std::string & Pa
 		return retval;
 	}
 
-	/* '¿Este IP ya esta conectado? */
-	if (AllowMultiLogins == 0) {
-		if (CheckForSameIP(UserIndex, UserList[UserIndex].ip) == true) {
-			WriteErrorMsg(UserIndex, "No es posible usar más de un personaje al mismo tiempo.");
-			FlushBuffer(UserIndex);
-			CloseSocket(UserIndex);
-			return retval;
-		}
-	}
-
 	/* '¿Existe el personaje? */
 	if (!FileExist(GetCharPath(Name), 0)) {
 		WriteErrorMsg(UserIndex, "El personaje no existe.");
@@ -793,29 +795,41 @@ bool ConnectUser(int UserIndex, const std::string & Name, const std::string & Pa
 		return retval;
 	}
 
-#if 0
-	/* '¿Ya esta conectado el personaje? */
-	if (CheckForSameName(Name)) {
-		if (UserList[NameIndex(Name)].Counters.Saliendo) {
-			WriteErrorMsg(UserIndex, "El usuario está saliendo.");
-		} else {
-			WriteErrorMsg(UserIndex, "Perdón, un usuario con el mismo nombre se ha logueado.");
-		}
-		FlushBuffer(UserIndex);
-		CloseSocket(UserIndex);
-		return retval;
-	}
-#else
-	/* '¿Ya esta conectado el personaje? */
+	/* '¿Ya esta conectado el personaje?
+	 * Takeover en self-reconnect: el password match ya validó que el cliente
+	 * es el dueño legítimo. Kickeamos el slot viejo y dejamos pasar el nuevo
+	 * login (NO return). Esto resuelve también el slot fantasma cuando el
+	 * cleanup chain queda colgado por el bug del countdown PK (deuda técnica).
+	 */
 	int OtherUserIndex;
 	if (CheckForSameName(Name, OtherUserIndex)) {
-		WriteErrorMsg(UserIndex, "Tu personaje ya estaba logeado desde otra ubicacion, fue echado.");
-		FlushBuffer(UserIndex);
-
+		WriteErrorMsg(OtherUserIndex, "Tu personaje ya estaba logeado desde otra ubicacion, fue echado.");
+		FlushBuffer(OtherUserIndex);
 		CloseSocket(OtherUserIndex);
-		return retval;
+		/* NO return — el slot viejo queda cerrado; el nuevo login sigue. */
 	}
-#endif
+
+	/* '¿Este IP ya esta conectado? Movido a DESPUÉS del password check y del
+	 * takeover de name. Si el nombre era el mismo, ya kickeamos el slot viejo
+	 * y CheckForSameIP no va a matchear (filtra por UserLogged==true).
+	 * Si llegamos acá con collision, es un char DISTINTO desde la misma IP →
+	 * multi-login real → rechazo legítimo. El mensaje incluye el nombre del
+	 * char que bloquea, para que el usuario sepa qué hacer (entrar a esa cuenta
+	 * y cerrarla limpia, en caso de slot fantasma por bug del countdown).
+	 */
+	if (AllowMultiLogins == 0) {
+		int OtherIpUserIndex;
+		if (CheckForSameIP(UserIndex, UserList[UserIndex].ip, OtherIpUserIndex) == true) {
+			WriteErrorMsg(UserIndex,
+					"Tu personaje '" + UserList[OtherIpUserIndex].Name +
+					"' todavía está activo en el servidor. Iniciá sesión con '" +
+					UserList[OtherIpUserIndex].Name +
+					"' para retomarlo o cerrarlo correctamente.");
+			FlushBuffer(UserIndex);
+			CloseSocket(UserIndex);
+			return retval;
+		}
+	}
 
 	/* 'Reseteamos los privilegios */
 	UserResetPrivilegios(UserIndex);

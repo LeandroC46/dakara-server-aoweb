@@ -56,7 +56,7 @@ void ClosestStablePos(struct WorldPos Pos, struct WorldPos & nPos);
 
 int NameIndex(std::string Name);
 
-bool CheckForSameIP(int UserIndex, std::string UserIP);
+bool CheckForSameIP(int UserIndex, std::string UserIP, int& OtherUserIndex);
 
 bool CheckForSameName(std::string Name, int& OtherUserIndex);
 
