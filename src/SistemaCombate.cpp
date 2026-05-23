@@ -766,6 +766,13 @@ bool NpcAtacaUser(int NpcIndex, int UserIndex) {
 		NpcDano(NpcIndex, UserIndex);
 		WriteUpdateHP(UserIndex);
 
+		/* 'Si la víctima está saliendo, cancelar la salida (mismo patrón
+		 * que el ataque PvP en SistemaCombate.cpp:1469). Sin esto, los
+		 * NPCs pegan al usuario durante el countdown del /SALIR pero el
+		 * countdown completa igual, permitiendo log-out scape sub-spec.
+		 */
+		CancelExit(UserIndex);
+
 		/* '¿Puede envenenar? */
 		if (Npclist[NpcIndex].Veneno == 1) {
 			NpcEnvenenarUser(UserIndex);
