@@ -39,3 +39,29 @@ Fixed in commit `3b068db` (`fix(server): preserve LastUser past slots in cleanup
 **Fix**: extended the shrink guard to require `!UserLogged` in addition to `!UserIndexSocketValido`. Slots in cleanup (UserLogged=true) remain visible to the timer until `CloseUser` clears them. Ordering of the predicate places `LastUser>0` first to short-circuit before indexing `UserList[0]`, which would throw `out_of_range` from the vb6::array 1-indexed bounds.
 
 **Validated**: tested in Ulla (Pk=1) and Arena via tab close. After 10s countdown the slot releases, `LOGGED=0` is written, and a different char from the same IP can log in without takeover. During the countdown window the informative message correctly tells the user to log in as the still-active char.
+
+## OPEN: CancelExit ejecuta para post-disconnect countdown
+
+**Síntoma**: Cuando un usuario cierra el browser desde un mapa Pk=1, el server inicia un countdown de 10s antes de cerrar el slot (Counters.Saliendo=true, Counters.Salir=10). Durante ese countdown, el char está vivo en el mundo. Si un NPC lo ataca durante esos 10s, `CancelExit` se ejecuta y resetea el countdown, dejando el slot orfano indefinidamente en UserList.
+
+**Causa raíz**: `Counters.Saliendo=true` se usa para dos contextos semánticamente distintos:
+- `/SALIR` voluntario (usuario apretó comando) → cancelable por daño es CORRECTO (anti log-out scape).
+- Post-disconnect cleanup (Sockets.cpp:160 → CerrarUserIndexIniciar) → NO debería ser cancelable (no hay usuario presente para reaccionar).
+
+`CancelExit` no distingue los dos casos.
+
+**Mitigación actual**: El takeover-by-name del fix anterior (594f882) kickea el slot orfano cuando el usuario re-loguea con el mismo char. El mensaje informativo le dice qué char está bloqueando. Workaround completo del lado del UX, pero la deuda arquitectural permanece.
+
+**Fix propuesto** (futuro):
+- Agregar `Counters.SalidaVoluntaria` (bool) al struct UserStats o equivalente.
+- `CerrarUserIndexIniciar` setea `SalidaVoluntaria=true` solo cuando viene del Quit packet (handleQuit), `false` cuando viene de Sockets.cpp:160.
+- `CancelExit` chequea el flag: solo cancela si `SalidaVoluntaria=true`. Post-disconnect countdowns completan siempre, ignoran cancelación por daño.
+
+**Reproducción**:
+1. Login en Pk=1 cerca de un NPC agresivo.
+2. Cerrar tab.
+3. NPC ataca al char en el mundo durante los 10s del countdown.
+4. CancelExit ejecuta, slot queda orfano.
+5. Próximo login con otro char desde misma IP → rechazado por SameIP hasta que takeover kickee el slot vía relogin con el char original.
+
+**Prioridad**: Media. El workaround del takeover hace el problema invisible al usuario en el caso común. Solo afecta casos edge donde el usuario quiere loguear OTRO char desde la misma IP y un NPC mató/cancelo el cleanup del char anterior.
