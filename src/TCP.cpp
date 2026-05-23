@@ -578,7 +578,19 @@ void CloseSocket(int UserIndex) {
 
 	if (UserIndex == LastUser) {
 		LastUser--;
-		while (!UserIndexSocketValido(LastUser) && (LastUser >0)) {
+		// Un slot "vacío" para el tracking de LastUser tiene que no tener
+		// socket Y no tener UserLogged. Si tiene UserLogged=true está en la
+		// cleanup chain (Saliendo=true, esperando countdown de PasarSegundo),
+		// y necesita seguir visible dentro de [1..LastUser] para que el
+		// countdown decremente y eventualmente CloseUser escriba LOGGED=0.
+		// Sin este guard, los healthchecks TCP (slots transitorios con
+		// UserLogged=false) retrocedían LastUser past slots en cleanup,
+		// dejando ghosts indefinidos en mapas Pk=1 (donde Salir=10 y el
+		// countdown lleva ~10s, ventana suficiente para que el healthcheck
+		// destruya LastUser).
+		while (LastUser > 0
+				&& !UserIndexSocketValido(LastUser)
+				&& !UserList[LastUser].flags.UserLogged) {
 			LastUser = LastUser - 1;
 		}
 	}
